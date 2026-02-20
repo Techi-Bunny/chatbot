@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Kisan Mandi – AI Advisor</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    min-height: 100vh;
+    background: #060e09;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'DM Sans', system-ui, sans-serif;
+    padding: 1rem;
+    overflow: hidden;
+  }
+
+  /* Floating particles */
+  .particle {
+    position: fixed;
+    opacity: 0.12;
+    pointer-events: none;
+    animation: floatUp linear infinite;
+    z-index: 0;
+    user-select: none;
+  }
+  @keyframes floatUp {
+    0%   { transform: translateY(100vh) rotate(0deg); opacity: 0.15; }
+    100% { transform: translateY(-10vh)  rotate(360deg); opacity: 0; }
+  }
+
+  /* Chat Container */
+  .chat-wrap {
+    position: relative;
+    z-index: 1;
+    width: min(700px, 100%);
+    height: min(820px, 95vh);
+    background: #0a1410;
+    border: 1px solid #1a3a2a;
+    border-radius: 20px;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 0 80px rgba(42,92,63,0.25), 0 25px 60px rgba(0,0,0,0.6);
+    overflow: hidden;
+  }
+
+  /* Header */
+  .chat-header {
+    background: linear-gradient(135deg, #0d2a18, #1a4a2e);
+    border-bottom: 1px solid #1a3a2a;
+    padding: 1rem 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .header-left { display: flex; align-items: center; gap: 0.875rem; }
+  .bot-logo {
+    width: 48px; height: 48px; border-radius: 14px;
+    background: linear-gradient(135deg, #1a5c2e, #4caf50);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.5rem; flex-shrink: 0;
+    box-shadow: 0 0 20px rgba(76,175,80,0.3);
+  }
+  .bot-name {
+    font-family: 'Playfair Display', serif;
+    font-weight: 800; font-size: 1.1rem;
+    color: #f59e0b; line-height: 1.1;
+  }
+  .bot-sub { color: #86efac; font-size: 0.8rem; font-weight: 500; }
+  .header-right { display: flex; align-items: center; gap: 1rem; }
+  .online-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #4caf50;
+    display: inline-block; margin-right: 5px;
+    animation: pulse 2s infinite;
+  }
+  .online-label { color: #4caf50; font-size: 0.75rem; font-weight: 600; }
+  .clear-btn {
+    background: rgba(239,68,68,0.08);
+    border: 1px solid rgba(239,68,68,0.2);
+    border-radius: 8px; color: #6b8e7a;
+    padding: 0.35rem 0.75rem; cursor: pointer;
+    font-size: 0.75rem; transition: all 0.2s;
+    font-family: 'DM Sans', sans-serif;
+  }
+  .clear-btn:hover { color: #fca5a5; border-color: rgba(239,68,68,0.5); }
+
+  /* API Banner */
+  #apiBanner {
+    background: rgba(245,158,11,0.1);
+    border-bottom: 1px solid rgba(245,158,11,0.3);
+    padding: 0.625rem 1.25rem;
+    color: #fbbf24; font-size: 0.8rem;
+    display: none; align-items: center; gap: 0.5rem;
+    flex-shrink: 0;
+  }
+  #apiBanner.show { display: flex; }
+  #apiBanner a { color: #f59e0b; font-weight: 700; }
+
+  /* Messages */
+  #messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    scroll-behavior: smooth;
+  }
+  #messages::-webkit-scrollbar { width: 4px; }
+  #messages::-webkit-scrollbar-thumb { background: #2a5c3f; border-radius: 4px; }
+
+  .msg-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.5rem;
+    animation: fadeIn 0.3s ease-out;
+  }
+  .msg-row.user { justify-content: flex-end; }
+
+  .avatar-sm {
+    width: 32px; height: 32px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.95rem; flex-shrink: 0;
+  }
+  .av-bot  { background: linear-gradient(135deg,#1a5c2e,#4caf50); }
+  .av-user { background: linear-gradient(135deg,#2a5c3f,#3b7a4f); }
+
+  .bubble {
+    max-width: 75%;
+    font-size: 0.9rem;
+    line-height: 1.65;
+    color: #e8f5e9;
+    word-break: break-word;
+  }
+  .bubble.bot {
+    padding: 1rem 1.125rem;
+    background: #111f17;
+    border: 1px solid #1e3828;
+    border-radius: 18px 18px 18px 4px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  }
+  .bubble.user {
+    padding: 0.75rem 1rem;
+    background: linear-gradient(135deg,#1a5c2e,#4caf50);
+    border-radius: 18px 18px 4px 18px;
+    box-shadow: 0 4px 15px rgba(76,175,80,0.2);
+  }
+  .bubble strong { color: #f59e0b; }
+  .bubble ul { padding-left: 1.2rem; margin: 0.3rem 0; }
+  .bubble li { margin-bottom: 0.2rem; }
+
+  /* Typing */
+  .typing-box {
+    background: #111f17;
+    border: 1px solid #1e3828;
+    border-radius: 18px 18px 18px 4px;
+    padding: 1rem 1.25rem;
+    display: flex; gap: 5px; align-items: center;
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #4caf50;
+    animation: bounce 1.2s ease-in-out infinite;
+  }
+  .dot:nth-child(2) { animation-delay: 0.2s; }
+  .dot:nth-child(3) { animation-delay: 0.4s; }
+
+  /* Error */
+  .err-msg {
+    background: rgba(239,68,68,0.1);
+    border: 1px solid rgba(239,68,68,0.3);
+    border-radius: 12px;
+    padding: 0.75rem 1rem;
+    color: #fca5a5;
+    font-size: 0.85rem;
+    animation: fadeIn 0.3s ease-out;
+  }
+
+  /* Quick prompts */
+  .quick-bar {
+    padding: 0.75rem 1.25rem 0;
+    display: flex; gap: 0.5rem; flex-wrap: wrap;
+    border-top: 1px solid #0f1f14;
+    flex-shrink: 0;
+  }
+  .qbtn {
+    background: rgba(42,92,63,0.15);
+    border: 1px solid #1e3828;
+    border-radius: 20px; color: #6b8e7a;
+    padding: 0.3rem 0.85rem;
+    font-size: 0.75rem; cursor: pointer;
+    transition: all 0.2s; font-weight: 500;
+    font-family: 'DM Sans', sans-serif;
+  }
+  .qbtn:hover {
+    background: rgba(76,175,80,0.2);
+    border-color: #4caf50; color: #86efac;
+    transform: translateY(-1px);
+  }
+  .qbtn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  /* Input row */
+  .input-row {
+    padding: 1rem 1.25rem 1.125rem;
+    display: flex; gap: 0.75rem; align-items: flex-end;
+    flex-shrink: 0;
+  }
+  #userInput {
+    flex: 1;
+    background: #111f17;
+    border: 1.5px solid #1e3828;
+    border-radius: 14px;
+    padding: 0.875rem 1rem;
+    color: #e8f5e9;
+    font-size: 0.9rem;
+    resize: none;
+    line-height: 1.5;
+    max-height: 120px;
+    overflow-y: auto;
+    font-family: 'DM Sans', sans-serif;
+    transition: border-color 0.2s;
+  }
+  #userInput:focus { border-color: #4caf50; outline: none; }
+  #userInput::placeholder { color: #3a5a4a; }
+  #userInput::-webkit-scrollbar { width: 3px; }
+  #userInput::-webkit-scrollbar-thumb { background: #2a5c3f; }
+
+  #sendBtn {
+    width: 48px; height: 48px; border-radius: 14px;
+    background: linear-gradient(135deg,#1a5c2e,#4caf50);
+    border: none; cursor: pointer; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.2rem; color: #fff;
+    transition: all 0.2s;
+  }
+  #sendBtn:hover:not(:disabled) {
+    transform: scale(1.06);
+    box-shadow: 0 4px 18px rgba(76,175,80,0.45);
+  }
+  #sendBtn:disabled {
+    background: rgba(42,92,63,0.3);
+    cursor: not-allowed; transform: none;
+  }
+  .spinner {
+    width: 20px; height: 20px;
+    border: 2.5px solid rgba(255,255,255,0.3);
+    border-top-color: #fff; border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: none;
+  }
+
+  /* Footer */
+  .chat-footer {
+    text-align: center;
+    padding: 0 1rem 0.875rem;
+    color: #2a5c3f; font-size: 0.7rem;
+    flex-shrink: 0;
+  }
+
+  /* Animations */
+  @keyframes fadeIn {
+    from { opacity:0; transform:translateY(8px); }
+    to   { opacity:1; transform:translateY(0); }
+  }
+  @keyframes bounce {
+    0%,80%,100% { transform:translateY(0); }
+    40%          { transform:translateY(-6px); }
+  }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  @keyframes pulse {
+    0%,100% { opacity:1; }
+    50%      { opacity:0.35; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Chat UI -->
+<div class="chat-wrap">
+
+  <!-- Header -->
+  <div class="chat-header">
+    <div class="header-left">
+      <div class="bot-logo">🌾</div>
+      <div>
+        <div class="bot-name">Kisan Mandi</div>
+        <div class="bot-sub">AI Advisor &nbsp;·&nbsp; Powered by Claude</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <span>
+        <span class="online-dot"></span>
+        <span class="online-label">Online</span>
+      </span>
+      <button class="clear-btn" onclick="clearChat()">🗑️ Clear</button>
+    </div>
+  </div>
+
+  <!-- API banner -->
+  <div id="apiBanner">
+    ⚠️&nbsp; Add your API key in the script below.
+    Get it FREE at &rarr;
+    <a href="https://console.anthropic.com/settings/keys" target="_blank">
+      console.anthropic.com/settings/keys
+    </a>
+  </div>
+
+  <!-- Messages -->
+  <div id="messages"></div>
+
+  <!-- Quick prompts -->
+  <div class="quick-bar" id="quickBar">
+    <button class="qbtn" onclick="quickSend(this)">Best crop to sell now?</button>
+    <button class="qbtn" onclick="quickSend(this)">Wheat price forecast</button>
+    <button class="qbtn" onclick="quickSend(this)">PM-KISAN scheme details</button>
+    <button class="qbtn" onclick="quickSend(this)">How to get MSP?</button>
+    <button class="qbtn" onclick="quickSend(this)">Weather impact on mustard</button>
+    <button class="qbtn" onclick="quickSend(this)">How to register on eNAM?</button>
+  </div>
+
+  <!-- Input row -->
+  <div class="input-row">
+    <textarea id="userInput" rows="1"
+      placeholder="Ask about crops, prices, govt schemes... (Enter to send)"
+      oninput="autoResize(this)"
+      onkeydown="handleKey(event)">
+    </textarea>
+    <button id="sendBtn" onclick="sendMessage()" title="Send">
+      <span id="sendIcon">➤</span>
+      <div class="spinner" id="spinner"></div>
+    </button>
+  </div>
+
+  <!-- Footer -->
+  <div class="chat-footer">
+    CT University &nbsp;·&nbsp; Team Compile or Die &nbsp;·&nbsp; Shift+Enter for new line
+  </div>
+
+</div>
+
+<script>
+// ================================================================
+//  🔑  PASTE YOUR ANTHROPIC API KEY HERE  (replace the text below)
+//  Get it FREE from: https://console.anthropic.com/settings/keys
+// ================================================================
+const API_KEY = "YOUR_API_KEY_HERE";
+
+// ── System prompt ─────────────────────────────────────────────────
+const SYSTEM = `You are an expert AI agricultural advisor for Kisan Mandi — an AI-powered agritech marketplace in India, built by Team Compile or Die, CT University.
+
+You help Indian farmers with:
+- Crop price predictions and market analysis
+- Best time to sell crops (seasonal trends)
+- Government schemes: PM-KISAN, MSP, eNAM, PMFBY, Kisan Credit Card (KCC)
+- Farming best practices and soil health
+- Weather impact on crop prices
+- Loan and crop insurance guidance
+
+Current approximate market prices (per quintal):
+• Wheat     — ₹1,650  (High demand, trending UP ↑)
+• Rice/Paddy— ₹2,200  (Medium demand, stable →)
+• Mustard   — ₹5,100  (High demand, trending UP ↑)
+• Maize     — ₹1,850  (Low demand, trending DOWN ↓)
+• Cotton    — ₹6,500  (High demand, trending UP ↑)
+• Sugarcane — ₹340    (Medium demand, stable →)
+
+Respond warmly and practically. Occasionally use "Kisan bhai", "Sat Sri Akal", or similar friendly terms. Be concise, use emojis sparingly, and always give actionable advice.`;
+
+// ── State ──────────────────────────────────────────────────────────
+let history   = [];
+let isLoading = false;
+
+// ── Spawn floating crop particles ──────────────────────────────────
+(function spawnParticles() {
+  const emojis = ["🌾","🌻","🌽","🍚","🌿","🌱","🌾","🌻","🌽"];
+  emojis.forEach(function(em) {
+    var el = document.createElement("div");
+    el.className = "particle";
+    el.textContent = em;
+    el.style.left   = (Math.random() * 100) + "%";
+    el.style.bottom = "-5%";
+    el.style.fontSize = (Math.random() * 16 + 10) + "px";
+    el.style.animationDuration = (Math.random() * 8 + 8) + "s";
+    el.style.animationDelay    = (Math.random() * 8) + "s";
+    document.body.appendChild(el);
+  });
+})();
+
+// ── Init ───────────────────────────────────────────────────────────
+window.addEventListener("DOMContentLoaded", function() {
+  if (API_KEY === "YOUR_API_KEY_HERE") {
+    document.getElementById("apiBanner").classList.add("show");
+  }
+  appendBot(
+    "🌾 <strong>Sat Sri Akal!</strong> I'm your <strong>Kisan Mandi AI Advisor</strong>.<br><br>" +
+    "I can help you with:<br>" +
+    "<ul>" +
+    "<li>📈 Crop price predictions &amp; best time to sell</li>" +
+    "<li>🌦️ Weather impact on your crops</li>" +
+    "<li>🏛️ Government schemes (PM-KISAN, MSP, eNAM)</li>" +
+    "<li>💡 Farming tips &amp; best practices</li>" +
+    "<li>💳 Loan &amp; insurance guidance</li>" +
+    "</ul><br>" +
+    "Aap kya jaanna chahte hain aaj? <em>(What would you like to know today?)</em>"
+  );
+  document.getElementById("userInput").focus();
+});
+
+// ── Auto-resize textarea ───────────────────────────────────────────
+function autoResize(el) {
+  el.style.height = "auto";
+  el.style.height = Math.min(el.scrollHeight, 120) + "px";
+}
+
+// ── Enter key handler ──────────────────────────────────────────────
+function handleKey(e) {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+}
+
+// ── Quick prompt click ─────────────────────────────────────────────
+function quickSend(btn) {
+  document.getElementById("userInput").value = btn.textContent.trim();
+  sendMessage();
+}
+
+// ── Clear chat ─────────────────────────────────────────────────────
+function clearChat() {
+  history = [];
+  document.getElementById("messages").innerHTML = "";
+  appendBot("🌾 Chat cleared! How can I help you, Kisan bhai?");
+}
+
+// ── Main send function ─────────────────────────────────────────────
+async function sendMessage() {
+  var input = document.getElementById("userInput");
+  var text  = input.value.trim();
+  if (!text || isLoading) return;
+
+  if (API_KEY === "YOUR_API_KEY_HERE") {
+    showError("⚠️ Please paste your Anthropic API key in the script (line ~145). Get it FREE from: console.anthropic.com/settings/keys");
+    return;
+  }
+
+  // Add to UI + history
+  appendUser(text);
+  input.value = "";
+  input.style.height = "auto";
+  history.push({ role: "user", content: text });
+
+  var typingId = showTyping();
+  setLoading(true);
+
+  try {
+    var res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": API_KEY,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true"
+      },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 1024,
+        system: SYSTEM,
+        messages: history
+      })
+    });
+
+    removeTyping(typingId);
+
+    if (!res.ok) {
+      var errData = await res.json();
+      throw new Error(errData.error?.message || "API error (status " + res.status + ")");
+    }
+
+    var data  = await res.json();
+    var reply = (data.content && data.content[0] && data.content[0].text)
+                ? data.content[0].text
+                : "Sorry, I couldn't process that. Please try again.";
+
+    history.push({ role: "assistant", content: reply });
+    appendBot(mdToHtml(reply));
+
+  } catch (err) {
+    removeTyping(typingId);
+    showError("❌ " + err.message);
+  }
+
+  setLoading(false);
+  document.getElementById("userInput").focus();
+}
+
+// ── DOM helpers ────────────────────────────────────────────────────
+function appendUser(text) {
+  var msgs = document.getElementById("messages");
+  var row  = document.createElement("div");
+  row.className = "msg-row user";
+  row.innerHTML =
+    '<div class="bubble user">' + esc(text).replace(/\n/g, "<br>") + "</div>" +
+    '<div class="avatar-sm av-user">👨‍🌾</div>';
+  msgs.appendChild(row);
+  scroll();
+}
+
+function appendBot(html) {
+  var msgs = document.getElementById("messages");
+  var row  = document.createElement("div");
+  row.className = "msg-row bot";
+  row.innerHTML =
+    '<div class="avatar-sm av-bot">🤖</div>' +
+    '<div class="bubble bot">' + html + "</div>";
+  msgs.appendChild(row);
+  scroll();
+}
+
+function showTyping() {
+  var msgs = document.getElementById("messages");
+  var id   = "typ-" + Date.now();
+  var row  = document.createElement("div");
+  row.id = id;
+  row.className = "msg-row bot";
+  row.innerHTML =
+    '<div class="avatar-sm av-bot">🤖</div>' +
+    '<div class="typing-box"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>';
+  msgs.appendChild(row);
+  scroll();
+  return id;
+}
+
+function removeTyping(id) {
+  var el = document.getElementById(id);
+  if (el) el.remove();
+}
+
+function showError(msg) {
+  var msgs = document.getElementById("messages");
+  var div  = document.createElement("div");
+  div.className = "err-msg";
+  div.textContent = msg;
+  msgs.appendChild(div);
+  scroll();
+}
+
+function scroll() {
+  var msgs = document.getElementById("messages");
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function setLoading(on) {
+  isLoading = on;
+  document.getElementById("sendBtn").disabled = on;
+  document.getElementById("sendIcon").style.display = on ? "none" : "flex";
+  document.getElementById("spinner").style.display  = on ? "block" : "none";
+  document.querySelectorAll(".qbtn").forEach(function(b){ b.disabled = on; });
+}
+
+// ── Escape HTML ────────────────────────────────────────────────────
+function esc(t) {
+  return t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+// ── Basic Markdown → HTML ──────────────────────────────────────────
+function mdToHtml(text) {
+  var s = esc(text);
+
+  // Bold **text**
+  s = s.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
+  // Italic *text*
+  s = s.replace(/\*(.*?)\*/g, "<em>$1</em>");
+
+  // Convert lines starting with • or - into list items
+  var lines = s.split("\n");
+  var out   = [];
+  var inList = false;
+
+  lines.forEach(function(line) {
+    var liMatch = line.match(/^[•\-\*]\s+(.+)/);
+    if (liMatch) {
+      if (!inList) { out.push("<ul>"); inList = true; }
+      out.push("<li>" + liMatch[1] + "</li>");
+    } else {
+      if (inList) { out.push("</ul>"); inList = false; }
+      out.push(line === "" ? "<br>" : line);
+    }
+  });
+  if (inList) out.push("</ul>");
+
+  // Join and convert remaining newlines
+  return out.join("\n").replace(/\n/g, "<br>");
+}
+</script>
+</body>
+</html>
